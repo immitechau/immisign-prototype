@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ImmiSign</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',sans-serif;background:#eef1f7;min-height:100vh}
+input,select,textarea,button{font-family:inherit}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-thumb{background:#c0cce0;border-radius:3px}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fade{animation:fadeIn 0.25s ease}
+@keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef}=React;
+
+// Tokens
+const N="#0a1628",T="#0d7a6e",TL="#12a090",TP="#e6f5f3",G="#c9a84c",GL="#e8c96d",GP="#fdf8ee",
+      W="#ffffff",OF="#f6f8fc",BD="#e2e8f0",MU="#7a8599",TX="#1a2340",ST="#4a5568",
+      RD="#e74c3c";
+
+const fmtDate=(d=new Date())=>d.toLocaleDateString("en-AU",{day:"2-digit",month:"long",year:"numeric"});
+const uid=()=>Math.random().toString(36).slice(2,8);
+
+// MARA clauses from uploaded agreement
+const CLAUSES={
+  codeOfConduct:"This Agreement complies with the Registered Migration Agent's (RMA) Code of Conduct as in force from 1 March 2022. The RMA is bound by the Code of Conduct: https://www.mara.gov.au/tools-for-agents-subsite/Files/code-of-conduct-march-2022.pdf",
+  consumerGuide:"The Client agrees that the Agent has provided the Client with a copy of the Consumer Guide: https://www.mara.gov.au/get-help-visa-subsite/FIles/consumer_guide_english.pdf (available in multiple community languages).",
+  emailProtocol:"ALL PARTIES agree that ALL communication will be reduced to writing (email). Communication by mobile phone, texts, social media or Apps is not permitted and constitutes a material breach of this Agreement. Copies of all communications with third parties will be copied to the client(s).",
+  appointmentOfAgent:"The Client(s) appoints and authorises the Responsible Agent to represent the Client and perform the services described in this agreement. Clients shall not appoint any other person to communicate with the RMA or give instructions unless specifically appointed in writing.",
+  agentObligations:"The RMA will provide the services specified in this agreement and comply with the Code of Conduct. The RMA does not and cannot guarantee the success of any application. The RMA has statutory obligations to verify all documents BEFORE submitting them to the Department or any Government Official.",
+  clientObligations:"The Client agrees to: (1) Pay all tax invoices within 7 days. (2) Not provide any false, misleading or bogus document. (3) Attend to all emails from the RMA within 24 hours. (4) Communicate with the RMA by EMAIL only. (5) Be courteous and respectful — any discourtesy constitutes a material breach.",
+  fees:"Professional costs are payable on an hourly rate or fixed fee basis as agreed. Failure to pay an invoice within 7 days is a material breach and may lead to termination of the agreement at the discretion of the RMA.",
+  disbursements:"Disbursements are in addition to professional fees and are GST inclusive. The Client will not be charged in excess of the disbursements stated unless given written notice and the Client consents. The RMA is not responsible for increases in disbursements by third parties including DOHA.",
+  termination:"The Client may terminate by giving not less than 7 working days written notice by email. Termination does not extinguish the obligation to pay all invoices rendered. The Agent may terminate provided they comply with the Code of Conduct.",
+  retentionOfDocuments:"The Agent will keep the client's documents in accordance with the Code of Conduct. Documents remain the property of the client and can be delivered up at written request.",
+  refunds:"The Agent will refund any disbursements refunded by any third-party within 14 days. All other refunds are governed by the Code of Conduct.",
+  confidentiality:"The RMA undertakes to maintain the confidentiality and privacy of the client in accordance with the Code of Conduct.",
+  disputeResolution:"If the Client has concerns, they should contact the Responsible Agent by email with a CC to the principal. If unresolved, the parties agree to discuss the dispute with the aim of reaching a written agreement acceptable to both sides.",
+  variation:"This agreement cannot be varied unless it is in writing (email) and consented to by both parties.",
+  governingLaw:"The law as applied in New South Wales, Australia governs this agreement.",
+};
+
+const DEFAULT_MATTER_TYPES=["Partner Visa (Onshore/Offshore)","Skilled Migration","Employer Sponsored","Parent Visa","Student Visa","Visitor Visa","Bridging Visa","Aged Dependent Relative","ART Appeal / Merits Review","Character / Health Waiver"];
+const DEFAULT_PAY_SCHEDS=["50% on engagement, balance prior to lodgement","100% upfront on engagement","Staged: 33% on engagement, 33% on lodgement, 34% on decision","Hourly rate — invoiced per block of work, due within 7 days","Fixed fee — as specified in this agreement"];
+const DEFAULT_SCOPE="1. Verification of documents (estimated 5 hrs)\n2. Preparation and lodgement of visa application\n3. Liaison with the Department of Home Affairs\n4. Advice on Department requests (s56/s57 notices)";
+
+const SEED_RMAS=[
+  {id:"rma1",name:"Rajwant Singh",marn:"1794016",email:"rajwant@avc.net.au",phone:"0449 258 082",role:"Principal",status:"active",isDefault:true},
+  {id:"rma2",name:"Priya Sharma",marn:"2134567",email:"priya@avc.net.au",phone:"0412 345 678",role:"Associate",status:"active",isDefault:false},
+];
+
+const SEED={id:"avc001",agencyName:"AVC Migration",agentName:"Rajwant Singh",marn:"1794016",email:"info@avc.net.au",phone:"1300 34 44 84",address:"Suite 3, Level 1, 9 Patrick St, Blacktown NSW 2148",website:"www.avc.net.au",plan:"Pro",clauses:{...CLAUSES},matterTypes:[...DEFAULT_MATTER_TYPES],paySchedules:[...DEFAULT_PAY_SCHEDS],defaultScope:DEFAULT_SCOPE,defaultSpecialTerms:"",rmas:[...SEED_RMAS],
+  logoUrl:"",
+  headerText:"Migration Agent Service Agreement",
+  footerText:"This document was prepared by a Registered Migration Agent bound by the MARA Code of Conduct.",
+  agreementPrefix:"AVC",
+  agreementCounter:42,
+  brandColor:"#0d7a6e",
+};
+
+const MOCK_DOCS=[
+  {id:"d1",name:"Authority to Act — Form 956",category:"All Visa Streams",uses:24,lastUsed:"20 May 2026"},
+  {id:"d2",name:"Privacy Consent & Collection Notice",category:"All Visa Streams",uses:18,lastUsed:"21 May 2026"},
+  {id:"d3",name:"Statutory Declaration — Relationship",category:"Partner Visa",uses:12,lastUsed:"19 May 2026"},
+  {id:"d4",name:"Statutory Declaration — Financial Support",category:"Parent Visa",uses:8,lastUsed:"18 May 2026"},
+  {id:"d5",name:"Fee Variation Letter",category:"All Visa Streams",uses:6,lastUsed:"15 May 2026"},
+  {id:"d6",name:"Sponsorship Declaration — Form 40SP",category:"Partner Visa",uses:9,lastUsed:"17 May 2026"},
+  {id:"d7",name:"Character Declaration",category:"All Visa Streams",uses:4,lastUsed:"12 May 2026"},
+  {id:"d8",name:"Evidence Checklist — SC 820/801",category:"Partner Visa",uses:11,lastUsed:"19 May 2026"},
+  {id:"d9",name:"Evidence Checklist — SC 838",category:"Parent Visa",uses:5,lastUsed:"14 May 2026"},
+  {id:"d10",name:"ART Appeal Authority to Act",category:"ART / Appeals",uses:3,lastUsed:"10 May 2026"},
+];
+
+const MOCK_SENDDOCS=[
+  {id:"s1",docName:"Authority to Act",clientName:"Harpreet Kaur",clientEmail:"h.kaur@email.com",status:"signed",date:"20 May 2026"},
+  {id:"s2",docName:"Privacy Consent Form",clientName:"Gurpreet Singh",clientEmail:"g.singh@email.com",status:"pending",date:"22 May 2026"},
+  {id:"s3",docName:"Statutory Declaration",clientName:"Maninder Gill",clientEmail:"m.gill@email.com",status:"sent",date:"22 May 2026"},
+];
+
+const MOCK_AGREEMENTS=[
+  {id:"a1",clientName:"Harpreet Kaur",clientEmail:"h.kaur@email.com",matterType:"Partner Visa",subclass:"820",fee:"3500",status:"signed",date:"19 May 2026"},
+  {id:"a2",clientName:"Gurpreet Singh",clientEmail:"g.singh@email.com",matterType:"Skilled Migration",subclass:"190",fee:"2200",status:"pending",date:"21 May 2026"},
+  {id:"a3",clientName:"Maninder Gill",clientEmail:"m.gill@email.com",matterType:"Aged Dependent Relative",subclass:"838",fee:"4800",status:"sent",date:"22 May 2026"},
+  {id:"a4",clientName:"Davinder Kaur",clientEmail:"d.kaur@email.com",matterType:"Student Visa",subclass:"500",fee:"1100",status:"draft",date:"22 May 2026"},
+];
+
+// ── Primitives ──────────────────────────────────────────────────────────────
+function Lbl({children,req}){return <div style={{fontSize:11,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:MU,marginBottom:5}}>{children}{req&&<span style={{color:RD,marginLeft:3}}>*</span>}</div>}
+
+function Inp({val,set,ph,type="text",disabled}){
+  const[f,sf]=useState(false);
+  return <input type={type} value={val} onChange={e=>set(e.target.value)} placeholder={ph} disabled={disabled}
+    style={{width:"100%",padding:"10px 13px",borderRadius:8,border:`1.5px solid ${f?T:BD}`,background:disabled?"#f9f9f9":W,fontSize:14,color:TX,outline:"none",transition:"border 0.18s"}}
+    onFocus={()=>sf(true)} onBlur={()=>sf(false)}/>;
+}
+
+function Sel({val,set,opts,ph}){
+  const[f,sf]=useState(false);
+  return <select value={val} onChange={e=>set(e.target.value)}
+    style={{width:"100%",padding:"10px 13px",borderRadius:8,border:`1.5px solid ${f?T:BD}`,background:W,fontSize:14,color:val?TX:"#aab0bc",outline:"none",cursor:"pointer"}}
+    onFocus={()=>sf(true)} onBlur={()=>sf(false)}>
+    {ph&&<option value="">{ph}</option>}
+    {opts.map(o=><option key={o} value={o}>{o}</option>)}
+  </select>;
+}
+
+function TA({val,set,ph,rows=4}){
+  const[f,sf]=useState(false);
+  return <textarea value={val} onChange={e=>set(e.target.value)} placeholder={ph} rows={rows}
+    style={{width:"100%",padding:"10px 13px",borderRadius:8,border:`1.5px solid ${f?T:BD}`,background:W,fontSize:14,color:TX,outline:"none",resize:"vertical",lineHeight:1.6}}
+    onFocus={()=>sf(true)} onBlur={()=>sf(false)}/>;
+}
+
+function Row({children,gap=16}){return <div style={{display:"grid",gridTemplateColumns:`repeat(${React.Children.count(children)},1fr)`,gap}}>{children}</div>}
+function Field({label,req,children}){return <div><Lbl req={req}>{label}</Lbl>{children}</div>}
+function Card({children,style={}}){return <div style={{background:W,borderRadius:14,border:`1.5px solid ${BD}`,boxShadow:"0 2px 16px rgba(10,22,40,0.06)",padding:28,...style}}>{children}</div>}
+function Divider({label}){return <div style={{display:"flex",alignItems:"center",gap:8,margin:"12px 0"}}><span style={{fontSize:10,fontWeight:800,letterSpacing:"0.12em",textTransform:"uppercase",color:T,whiteSpace:"nowrap"}}>{label}</span><div style={{flex:1,height:1,background:`linear-gradient(90deg,${T}30,transparent)`}}/></div>}
+
+function Btn({children,onClick,variant="primary",disabled,full,small}){
+  const styles={
+    primary:{background:disabled?"#ccc":`linear-gradient(135deg,${T},${TL})`,color:W,border:"none",boxShadow:disabled?"none":`0 4px 12px rgba(13,122,110,0.3)`},
+    secondary:{background:W,color:TX,border:`1.5px solid ${BD}`},
+    navy:{background:`linear-gradient(135deg,${N},#1e3a5f)`,color:W,border:"none"},
+    ghost:{background:"transparent",color:T,border:`1.5px solid ${T}40`},
+    danger:{background:"#fdf0ee",color:RD,border:`1.5px solid ${RD}30`},
+  };
+  return <button onClick={onClick} disabled={disabled}
+    style={{...styles[variant],padding:small?"7px 14px":"11px 22px",borderRadius:9,fontSize:small?12:14,fontWeight:700,cursor:disabled?"not-allowed":"pointer",width:full?"100%":"auto",transition:"all 0.2s",opacity:disabled?0.7:1}}>
+    {children}
+  </button>;
+}
+
+function Badge({status}){
+  const m={signed:{bg:"#e6f9f0",c:"#1a7a50",dot:"#2ecc71",l:"Signed"},pending:{bg:"#fef9e7",c:"#b7770d",dot:"#f39c12",l:"Awaiting"},sent:{bg:"#e8f0fe",c:"#1a56cc",dot:"#3498db",l:"Sent"},draft:{bg:"#f5f5f5",c:"#888",dot:"#ccc",l:"Draft"}};
+  const s=m[status]||m.draft;
+  return <span style={{padding:"4px 10px",borderRadius:20,background:s.bg,color:s.c,fontSize:12,fontWeight:700,display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:6,height:6,borderRadius:"50%",background:s.dot,display:"inline-block"}}/>{s.l}</span>;
+}
+
+function Toast({msg,onClose}){
+  useEffect(()=>{const t=setTimeout(onClose,3000);return()=>clearTimeout(t)},[]);
+  return <div style={{position:"fixed",bottom:24,right:24,background:N,color:W,padding:"13px 20px",borderRadius:10,fontSize:14,fontWeight:600,zIndex:9999,boxShadow:"0 8px 32px rgba(0,0,0,0.25)",display:"flex",alignItems:"center",gap:10,animation:"slideUp 0.3s ease"}}><span style={{color:TL,fontSize:18}}>✓</span>{msg}</div>;
+}
+
+function Logo({light=true}){
+  return <div style={{display:"flex",alignItems:"center",gap:8}}>
+    <div style={{width:28,height:28,borderRadius:7,background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",boxShadow:`0 2px 8px rgba(13,122,110,0.35)`}}>
+      <svg width="16" height="16" viewBox="0 0 18 18" fill="none"><path d="M2 9L7 14L16 4" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M9 1.5L16.5 1.5M9 5L13.5 5" stroke={G} strokeWidth="1.8" strokeLinecap="round"/></svg>
+    </div>
+    <span style={{fontWeight:900,fontSize:19,letterSpacing:"-0.04em"}}>
+      <span style={{color:light?W:N}}>immi</span><span style={{color:TL}}>Sign</span>
+    </span>
+  </div>;
+}
+
+// ── Auth Screen ─────────────────────────────────────────────────────────────
+function AuthScreen({onAuth}){
+  const[mode,setMode]=useState("login");
+  const[agencyName,setAgencyName]=useState("");
+  const[agentName,setAgentName]=useState("");
+  const[marn,setMarn]=useState("");
+  const[email,setEmail]=useState("");
+  const[phone,setPhone]=useState("");
+  const[address,setAddress]=useState("");
+  const[pw,setPw]=useState("");
+  const[loading,setLoading]=useState(false);
+
+  const submit=()=>{
+    setLoading(true);
+    setTimeout(()=>{
+      if(mode==="signup"){
+        onAuth({...SEED,agencyName:agencyName||SEED.agencyName,agentName:agentName||SEED.agentName,marn:marn||SEED.marn,email:email||SEED.email,phone:phone||SEED.phone,address:address||SEED.address});
+      } else { onAuth(SEED); }
+    },1200);
+  };
+
+  return <div style={{minHeight:"100vh",display:"flex",fontFamily:"'Segoe UI',sans-serif"}}>
+    {/* Left */}
+    <div style={{width:"40%",background:`linear-gradient(160deg,${N} 0%,#122040 60%,${T} 100%)`,display:"flex",flexDirection:"column",justifyContent:"space-between",padding:"44px 48px",position:"relative",overflow:"hidden"}}>
+      <div style={{position:"absolute",top:-60,right:-60,width:220,height:220,borderRadius:"50%",background:`${T}20`}}/>
+      <div style={{position:"absolute",bottom:-40,left:-40,width:160,height:160,borderRadius:"50%",background:`${G}12`}}/>
+      <Logo/>
+      <div>
+        <div style={{fontSize:32,fontWeight:900,color:W,letterSpacing:"-0.04em",lineHeight:1.2,marginBottom:16}}>Built by migration professionals, for migration professionals.</div>
+        <div style={{fontSize:14,color:"#aac4e0",lineHeight:1.7,marginBottom:28}}>The only e-signature and document platform built exclusively for Australian migration agents. MARA-compliant. Purpose-built. Nothing generic.</div>
+        {["✓  Built by migration professionals","✓  MARA-compliant service agreements","✓  Send any migration document for signature","✓  Migration document library — stat decs, authorities & more","✓  Full audit trail per client","✓  Supports multiple RMAs per practice"].map(f=><div key={f} style={{fontSize:13,color:"#c8dff0",marginBottom:8}}>{f}</div>)}
+      </div>
+      <div style={{fontSize:12,color:"#6a8aaa"}}>immisign.com · Built by migration professionals, for migration professionals</div>
+    </div>
+
+    {/* Right */}
+    <div style={{flex:1,display:"flex",alignItems:"center",justifyContent:"center",padding:"40px",background:OF}}>
+      <div style={{width:"100%",maxWidth:420}}>
+        <div style={{display:"flex",background:W,borderRadius:10,border:`1.5px solid ${BD}`,padding:4,marginBottom:24}}>
+          {[["login","Sign In"],["signup","Create Account"]].map(([v,l])=>
+            <button key={v} onClick={()=>setMode(v)} style={{flex:1,padding:"9px",border:"none",borderRadius:7,background:mode===v?N:"transparent",color:mode===v?W:MU,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+              {l}
+            </button>
+          )}
+        </div>
+        <Card style={{padding:"28px"}}>
+          <div style={{fontSize:20,fontWeight:900,color:N,marginBottom:4}}>{mode==="login"?"Welcome back":"Start your free trial"}</div>
+          <div style={{fontSize:13,color:MU,marginBottom:22}}>{mode==="login"?"Sign in to your ImmiSign account":"14 days free · No credit card required"}</div>
+          <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            {mode==="signup"&&<>
+              <Row><Field label="Agency Name" req><Inp val={agencyName} set={setAgencyName} ph="e.g. AVC Migration"/></Field><Field label="Agent Name" req><Inp val={agentName} set={setAgentName} ph="Your full name"/></Field></Row>
+              <Row><Field label="MARN" req><Inp val={marn} set={setMarn} ph="7 digits"/></Field><Field label="Phone"><Inp val={phone} set={setPhone} ph="1300 xxx xxx"/></Field></Row>
+              <Field label="Business Address"><Inp val={address} set={setAddress} ph="Street, Suburb, State"/></Field>
+            </>}
+            <Field label="Email" req><Inp val={email} set={setEmail} ph="you@agency.com.au" type="email"/></Field>
+            <Field label="Password" req><Inp val={pw} set={setPw} ph="Min. 8 characters" type="password"/></Field>
+          </div>
+          <button onClick={submit} disabled={loading} style={{width:"100%",marginTop:20,padding:"13px",borderRadius:9,border:"none",background:loading?"#ccc":`linear-gradient(135deg,${T},${TL})`,color:W,fontSize:15,fontWeight:800,cursor:loading?"not-allowed":"pointer"}}>
+            {loading?"⏳ Setting up...":mode==="login"?"Sign In →":"Create Account →"}
+          </button>
+        </Card>
+        <div style={{textAlign:"center",marginTop:14,fontSize:13,color:MU}}>
+          Or <button onClick={()=>onAuth(SEED)} style={{background:"none",border:"none",color:T,fontWeight:700,cursor:"pointer",fontSize:13}}>continue with demo account →</button>
+        </div>
+      </div>
+    </div>
+  </div>;
+}
+
+// ── Dashboard ───────────────────────────────────────────────────────────────
+function Dashboard({agency,agreements,onNew}){
+  const stats=[
+    {l:"Total Sent",v:agreements.length,icon:"📄",c:N},
+    {l:"Awaiting",v:agreements.filter(a=>a.status==="sent"||a.status==="pending").length,icon:"⏳",c:"#e67e22"},
+    {l:"Signed",v:agreements.filter(a=>a.status==="signed").length,icon:"✅",c:T},
+    {l:"This Month",v:agreements.length,icon:"📅",c:"#8e44ad"},
+  ];
+  return <div className="fade">
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:24}}>
+      <div>
+        <div style={{fontSize:24,fontWeight:900,color:N,letterSpacing:"-0.03em",marginBottom:3}}>Good day, {agency.agentName.split(" ")[0]} 👋</div>
+        <div style={{fontSize:14,color:MU}}>{agency.agencyName} · MARN {agency.marn}</div>
+      </div>
+      <Btn onClick={onNew}>+ New Agreement</Btn>
+    </div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:24}}>
+      {stats.map(s=><div key={s.l} style={{background:W,borderRadius:12,border:`1.5px solid ${BD}`,boxShadow:"0 2px 8px rgba(0,0,0,0.04)",padding:"18px 20px",borderTop:`3px solid ${s.c}`}}>
+        <div style={{fontSize:22}}>{s.icon}</div>
+        <div style={{fontSize:28,fontWeight:900,color:s.c,margin:"5px 0 3px",letterSpacing:"-0.04em"}}>{s.v}</div>
+        <div style={{fontSize:11,color:MU,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>{s.l}</div>
+      </div>)}
+    </div>
+    <div style={{background:W,borderRadius:14,border:`1.5px solid ${BD}`,overflow:"hidden",boxShadow:"0 2px 12px rgba(0,0,0,0.05)"}}>
+      <div style={{padding:"14px 22px",borderBottom:`1px solid ${BD}`,background:OF,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <span style={{fontSize:13,fontWeight:800,color:N,textTransform:"uppercase",letterSpacing:"0.06em"}}>Recent Agreements</span>
+        <Btn onClick={onNew} small>+ New</Btn>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"2fr 1.5fr 1fr 1fr 80px",padding:"9px 22px",background:"#fafafa",borderBottom:`1px solid ${BD}`}}>
+        {["CLIENT","MATTER","FEE","STATUS",""].map(h=><div key={h} style={{fontSize:10,fontWeight:800,letterSpacing:"0.1em",color:MU}}>{h}</div>)}
+      </div>
+      {agreements.map((ag,i)=><div key={ag.id}
+        style={{display:"grid",gridTemplateColumns:"2fr 1.5fr 1fr 1fr 80px",padding:"13px 22px",borderBottom:i<agreements.length-1?`1px solid ${BD}`:"none",alignItems:"center",transition:"background 0.15s",cursor:"pointer"}}
+        onMouseEnter={e=>e.currentTarget.style.background=OF} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+        <div><div style={{fontWeight:700,fontSize:14,color:N}}>{ag.clientName}</div><div style={{fontSize:11,color:MU,marginTop:2}}>{ag.date}</div></div>
+        <div style={{fontSize:13,color:ST}}>{ag.matterType}{ag.subclass&&<span style={{color:T,fontWeight:700}}> · SC {ag.subclass}</span>}</div>
+        <div style={{fontSize:13,color:N,fontWeight:700}}>{ag.fee?`$${ag.fee}`:"—"}</div>
+        <Badge status={ag.status}/>
+        <Btn variant="secondary" small>View</Btn>
+      </div>)}
+    </div>
+  </div>;
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+function Settings({agency,onChange,onToast}){
+  const[tab,setTab]=useState("profile");
+  const[a,setA]=useState({...agency});
+  const[newMatter,setNewMatter]=useState("");
+  const[newPay,setNewPay]=useState("");
+  const[newRma,setNewRma]=useState({name:"",marn:"",email:"",phone:"",role:"Associate",status:"active"});
+  const[showRmaForm,setShowRmaForm]=useState(false);
+
+  const addRma=()=>{
+    if(!newRma.name.trim()||!newRma.marn.trim())return;
+    const r={...newRma,id:uid(),isDefault:a.rmas.length===0};
+    setA(p=>({...p,rmas:[...(p.rmas||[]),r]}));
+    setNewRma({name:"",marn:"",email:"",phone:"",role:"Associate",status:"active"});
+    setShowRmaForm(false);
+  };
+  const removeRma=id=>setA(p=>({...p,rmas:p.rmas.filter(r=>r.id!==id)}));
+  const setDefaultRma=id=>setA(p=>({...p,rmas:p.rmas.map(r=>({...r,isDefault:r.id===id}))}));
+  const toggleRmaStatus=id=>setA(p=>({...p,rmas:p.rmas.map(r=>r.id===id?{...r,status:r.status==="active"?"inactive":"active"}:r)}));
+
+  const save=()=>{onChange(a);onToast("Settings saved ✓");};
+  const addMatter=()=>{if(!newMatter.trim())return;setA(p=>({...p,matterTypes:[...p.matterTypes,newMatter.trim()]}));setNewMatter("");};
+  const removeMatter=i=>setA(p=>({...p,matterTypes:p.matterTypes.filter((_,j)=>j!==i)}));
+  const addPay=()=>{if(!newPay.trim())return;setA(p=>({...p,paySchedules:[...p.paySchedules,newPay.trim()]}));setNewPay("");};
+  const removePay=i=>setA(p=>({...p,paySchedules:p.paySchedules.filter((_,j)=>j!==i)}));
+  const setClause=k=>v=>setA(p=>({...p,clauses:{...p.clauses,[k]:v}}));
+
+  const CLAUSE_LABELS=[
+    ["codeOfConduct","Code of Conduct"],["consumerGuide","Consumer Guide"],["emailProtocol","Email Protocol"],
+    ["appointmentOfAgent","Appointment of Agent"],["agentObligations","Agent Obligations"],["clientObligations","Client Obligations"],
+    ["fees","Fees"],["disbursements","Disbursements"],["termination","Termination"],
+    ["retentionOfDocuments","Retention of Documents"],["refunds","Refunds"],["confidentiality","Confidentiality"],
+    ["disputeResolution","Dispute Resolution"],["variation","Variation"],["governingLaw","Governing Law"],
+  ];
+
+  const TABS=[["profile","🏢","Agency Profile"],["rmas","👤","RMA Team"],["branding","🎨","Branding"],["clauses","⚖️","Clauses"],["matters","📋","Matter Types"],["payment","💳","Payment Schedules"],["defaults","✏️","Defaults"]];
+
+  return <div style={{display:"flex",background:W,borderRadius:14,border:`1.5px solid ${BD}`,overflow:"hidden",minHeight:500}} className="fade">
+    <div style={{width:200,borderRight:`1px solid ${BD}`,padding:"16px 0",flexShrink:0}}>
+      <div style={{padding:"0 14px",marginBottom:12,fontSize:10,fontWeight:800,letterSpacing:"0.12em",textTransform:"uppercase",color:MU}}>Settings</div>
+      {TABS.map(([id,icon,lbl])=><button key={id} onClick={()=>setTab(id)}
+        style={{width:"100%",display:"flex",alignItems:"center",gap:8,padding:"10px 14px",border:"none",background:tab===id?TP:"transparent",color:tab===id?T:ST,fontSize:13,fontWeight:tab===id?700:400,cursor:"pointer",textAlign:"left",borderRight:tab===id?`3px solid ${T}`:"3px solid transparent"}}>
+        <span>{icon}</span>{lbl}
+      </button>)}
+    </div>
+    <div style={{flex:1,padding:"24px 28px",overflowY:"auto"}}>
+      {tab==="profile"&&<div style={{display:"flex",flexDirection:"column",gap:14,maxWidth:520}} className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N,marginBottom:8}}>🏢 Agency Profile</div>
+        <Row><Field label="Agency Name" req><Inp val={a.agencyName} set={v=>setA(p=>({...p,agencyName:v}))}/></Field><Field label="Agent Name" req><Inp val={a.agentName} set={v=>setA(p=>({...p,agentName:v}))}/></Field></Row>
+        <Row><Field label="MARN" req><Inp val={a.marn} set={v=>setA(p=>({...p,marn:v}))}/></Field><Field label="Email"><Inp val={a.email} set={v=>setA(p=>({...p,email:v}))}/></Field></Row>
+        <Row><Field label="Phone"><Inp val={a.phone} set={v=>setA(p=>({...p,phone:v}))}/></Field><Field label="Website"><Inp val={a.website||""} set={v=>setA(p=>({...p,website:v}))} ph="www.agency.com.au"/></Field></Row>
+        <Field label="Address"><Inp val={a.address} set={v=>setA(p=>({...p,address:v}))}/></Field>
+      </div>}
+      {tab==="branding"&&<div style={{display:"flex",flexDirection:"column",gap:18,maxWidth:560}} className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N}}>🎨 Branding & Document Style</div>
+
+        {/* Logo upload */}
+        <div style={{background:OF,borderRadius:10,padding:"16px 18px",border:`1px solid ${BD}`}}>
+          <Lbl>Agency Logo</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:10}}>Appears in the top-left of every agreement.</div>
+          <div style={{display:"flex",alignItems:"center",gap:14}}>
+            <div style={{width:80,height:80,borderRadius:10,border:`2px dashed ${BD}`,display:"flex",alignItems:"center",justifyContent:"center",background:W,overflow:"hidden",flexShrink:0}}>
+              {a.logoUrl
+                ?<img src={a.logoUrl} style={{width:"100%",height:"100%",objectFit:"contain"}} alt="logo"/>
+                :<div style={{fontSize:11,color:MU,textAlign:"center",padding:8}}>No logo</div>
+              }
+            </div>
+            <div>
+              <label style={{display:"inline-block",padding:"8px 16px",borderRadius:8,border:`1.5px solid ${T}`,background:TP,color:T,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+                📁 Upload Logo
+                <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{
+                  const file=e.target.files[0];
+                  if(!file)return;
+                  const reader=new FileReader();
+                  reader.onload=ev=>setA(p=>({...p,logoUrl:ev.target.result}));
+                  reader.readAsDataURL(file);
+                }}/>
+              </label>
+              {a.logoUrl&&<button onClick={()=>setA(p=>({...p,logoUrl:""}))} style={{marginLeft:8,padding:"8px 14px",borderRadius:8,border:"1.5px solid #fcd0cc",background:"#fdf0ee",color:RD,fontSize:13,fontWeight:700,cursor:"pointer"}}>Remove</button>}
+              <div style={{fontSize:11,color:MU,marginTop:6}}>PNG or JPG · Max 2MB · Recommended 300×100px</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Brand colour */}
+        <div style={{background:OF,borderRadius:10,padding:"16px 18px",border:`1px solid ${BD}`}}>
+          <Lbl>Brand Colour</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:10}}>Used for agreement header line, clause titles, and signature blocks.</div>
+          <div style={{display:"flex",alignItems:"center",gap:12}}>
+            <input type="color" value={a.brandColor||"#0d7a6e"} onChange={e=>setA(p=>({...p,brandColor:e.target.value}))}
+              style={{width:48,height:40,borderRadius:8,border:`1.5px solid ${BD}`,cursor:"pointer",padding:2}}/>
+            <Inp val={a.brandColor||"#0d7a6e"} set={v=>setA(p=>({...p,brandColor:v}))} ph="#0d7a6e"/>
+            <div style={{width:40,height:40,borderRadius:8,background:a.brandColor||"#0d7a6e",border:`1px solid ${BD}`,flexShrink:0}}/>
+          </div>
+        </div>
+
+        {/* Agreement numbering */}
+        <div style={{background:OF,borderRadius:10,padding:"16px 18px",border:`1px solid ${BD}`}}>
+          <Lbl>Agreement Numbering</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:10}}>Auto-generates a reference on every agreement e.g. <strong>AVC-2026-0043</strong></div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+            <Field label="Prefix"><Inp val={a.agreementPrefix||"AVC"} set={v=>setA(p=>({...p,agreementPrefix:v}))} ph="e.g. AVC, IMM, RMA"/></Field>
+            <Field label="Starting Number"><Inp val={String(a.agreementCounter||1)} set={v=>setA(p=>({...p,agreementCounter:parseInt(v)||1}))} ph="e.g. 1"/></Field>
+          </div>
+          <div style={{marginTop:10,padding:"8px 12px",background:TP,borderRadius:7,fontSize:13,color:T,fontWeight:600}}>
+            Next agreement: {a.agreementPrefix||"AVC"}-{new Date().getFullYear()}-{String((a.agreementCounter||1)).padStart(4,"0")}
+          </div>
+        </div>
+
+        {/* Header / footer text */}
+        <div style={{background:OF,borderRadius:10,padding:"16px 18px",border:`1px solid ${BD}`}}>
+          <Lbl>Agreement Header Title</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>The title that appears at the top of every agreement.</div>
+          <Inp val={a.headerText||"Migration Agent Service Agreement"} set={v=>setA(p=>({...p,headerText:v}))} ph="Migration Agent Service Agreement"/>
+        </div>
+        <div style={{background:OF,borderRadius:10,padding:"16px 18px",border:`1px solid ${BD}`}}>
+          <Lbl>Agreement Footer Text</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>Appears at the bottom of every agreement document.</div>
+          <Inp val={a.footerText||""} set={v=>setA(p=>({...p,footerText:v}))} ph="e.g. This document was prepared by a Registered Migration Agent..."/>
+        </div>
+      </div>}
+
+      {tab==="clauses"&&<div className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N,marginBottom:16}}>⚖️ Agreement Clauses</div>
+        <div style={{display:"flex",flexDirection:"column",gap:16}}>
+          {CLAUSE_LABELS.map(([k,l])=><div key={k} style={{background:OF,borderRadius:9,padding:"14px 16px",border:`1px solid ${BD}`,borderLeft:`3px solid ${T}`}}>
+            <Lbl>{l}</Lbl><TA val={a.clauses[k]||""} set={setClause(k)} rows={3}/>
+          </div>)}
+        </div>
+      </div>}
+      {tab==="matters"&&<div style={{maxWidth:500}} className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N,marginBottom:16}}>📋 Matter Types</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:16}}>
+          {a.matterTypes.map((m,i)=><div key={i} style={{display:"flex",alignItems:"center",gap:10,background:W,borderRadius:9,border:`1.5px solid ${BD}`,padding:"10px 14px"}}>
+            <span style={{flex:1,fontSize:14}}>{m}</span>
+            <button onClick={()=>removeMatter(i)} style={{background:"none",border:"none",cursor:"pointer",color:MU,fontSize:18,lineHeight:1}}>×</button>
+          </div>)}
+        </div>
+        <div style={{display:"flex",gap:10}}><Inp val={newMatter} set={setNewMatter} ph="Add new matter type..."/><Btn onClick={addMatter}>+ Add</Btn></div>
+      </div>}
+      {tab==="rmas"&&<div className="fade">
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+          <div>
+            <div style={{fontSize:16,fontWeight:800,color:N}}>👤 RMA Team</div>
+            <div style={{fontSize:13,color:MU,marginTop:2}}>Manage registered migration agents for your practice.</div>
+          </div>
+          <Btn onClick={()=>setShowRmaForm(!showRmaForm)} small>{showRmaForm?"Cancel":"+ Add RMA"}</Btn>
+        </div>
+
+        {/* Add RMA form */}
+        {showRmaForm&&<div style={{background:TP,border:`1.5px solid ${T}40`,borderRadius:12,padding:"18px 20px",marginBottom:20}}>
+          <div style={{fontSize:13,fontWeight:700,color:T,marginBottom:14}}>New RMA Details</div>
+          <div style={{display:"flex",flexDirection:"column",gap:12}}>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Field label="Full Name" req><Inp val={newRma.name} set={v=>setNewRma(p=>({...p,name:v}))} ph="Registered legal name"/></Field>
+              <Field label="MARN" req><Inp val={newRma.marn} set={v=>setNewRma(p=>({...p,marn:v}))} ph="7-digit MARN"/></Field>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Field label="Email"><Inp val={newRma.email} set={v=>setNewRma(p=>({...p,email:v}))} ph="agent@agency.com.au" type="email"/></Field>
+              <Field label="Phone"><Inp val={newRma.phone} set={v=>setNewRma(p=>({...p,phone:v}))} ph="04xx xxx xxx"/></Field>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+              <Field label="Role">
+                <Sel val={newRma.role} set={v=>setNewRma(p=>({...p,role:v}))} opts={["Principal","Associate","Consultant","Contractor"]}/>
+              </Field>
+              <div style={{display:"flex",alignItems:"flex-end"}}>
+                <Btn onClick={addRma}>Save RMA</Btn>
+              </div>
+            </div>
+          </div>
+        </div>}
+
+        {/* RMA list */}
+        <div style={{display:"flex",flexDirection:"column",gap:10}}>
+          {(a.rmas||[]).map(r=><div key={r.id} style={{background:W,borderRadius:12,border:`1.5px solid ${r.isDefault?T:BD}`,padding:"14px 18px",display:"flex",alignItems:"center",gap:14,opacity:r.status==="inactive"?0.6:1}}>
+            {/* Avatar */}
+            <div style={{width:42,height:42,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,fontWeight:800,color:W,flexShrink:0}}>
+              {r.name.charAt(0)}
+            </div>
+            {/* Details */}
+            <div style={{flex:1}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:2}}>
+                <span style={{fontSize:14,fontWeight:700,color:N}}>{r.name}</span>
+                <span style={{fontSize:11,padding:"2px 8px",borderRadius:10,background:r.isDefault?TP:"#f5f5f5",color:r.isDefault?T:MU,fontWeight:700}}>{r.isDefault?"Default":r.role}</span>
+                <span style={{fontSize:11,padding:"2px 8px",borderRadius:10,background:r.status==="active"?"#e6f9f0":"#f5f5f5",color:r.status==="active"?"#1a7a50":MU,fontWeight:700}}>{r.status==="active"?"Active":"Inactive"}</span>
+              </div>
+              <div style={{fontSize:12,color:MU}}>MARN {r.marn}{r.email&&" · "+r.email}{r.phone&&" · "+r.phone}</div>
+            </div>
+            {/* Actions */}
+            <div style={{display:"flex",gap:6,flexShrink:0}}>
+              {!r.isDefault&&<button onClick={()=>setDefaultRma(r.id)} style={{padding:"5px 10px",borderRadius:7,border:`1.5px solid ${T}40`,background:TP,color:T,fontSize:11,fontWeight:700,cursor:"pointer"}}>Set Default</button>}
+              <button onClick={()=>toggleRmaStatus(r.id)} style={{padding:"5px 10px",borderRadius:7,border:`1.5px solid ${BD}`,background:W,color:MU,fontSize:11,fontWeight:700,cursor:"pointer"}}>{r.status==="active"?"Deactivate":"Activate"}</button>
+              {!r.isDefault&&<button onClick={()=>removeRma(r.id)} style={{padding:"5px 10px",borderRadius:7,border:"1.5px solid #fcd0cc",background:"#fdf0ee",color:RD,fontSize:11,fontWeight:700,cursor:"pointer"}}>Remove</button>}
+            </div>
+          </div>)}
+        </div>
+
+
+      </div>}
+
+      {tab==="payment"&&<div style={{maxWidth:500}} className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N,marginBottom:16}}>💳 Payment Schedules</div>
+        <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:16}}>
+          {a.paySchedules.map((p,i)=><div key={i} style={{display:"flex",alignItems:"center",gap:10,background:W,borderRadius:9,border:`1.5px solid ${BD}`,padding:"10px 14px"}}>
+            <span style={{flex:1,fontSize:14}}>{p}</span>
+            <button onClick={()=>removePay(i)} style={{background:"none",border:"none",cursor:"pointer",color:MU,fontSize:18,lineHeight:1}}>×</button>
+          </div>)}
+        </div>
+        <div style={{display:"flex",gap:10}}><Inp val={newPay} set={setNewPay} ph="Add custom payment schedule..."/><Btn onClick={addPay}>+ Add</Btn></div>
+      </div>}
+      {tab==="defaults"&&<div style={{display:"flex",flexDirection:"column",gap:16,maxWidth:560}} className="fade">
+        <div style={{fontSize:16,fontWeight:800,color:N,marginBottom:4}}>✏️ Defaults & Special Terms</div>
+        <div style={{background:OF,borderRadius:9,padding:"14px 16px",border:`1px solid ${BD}`}}>
+          <Lbl>Default Scope of Services</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>Pre-fills the scope box on every new agreement. Edit per matter.</div>
+          <TA val={a.defaultScope} set={v=>setA(p=>({...p,defaultScope:v}))} rows={5}/>
+        </div>
+        <div style={{background:OF,borderRadius:9,padding:"14px 16px",border:`1px solid ${BD}`}}>
+          <Lbl>Default Special Terms</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>Appears in every agreement. Override per matter.</div>
+          <TA val={a.defaultSpecialTerms||""} set={v=>setA(p=>({...p,defaultSpecialTerms:v}))} rows={5} ph="e.g. Out-of-scope work will be quoted separately..."/>
+        </div>
+      </div>}
+      <div style={{marginTop:24}}><Btn onClick={save}>Save Settings</Btn></div>
+    </div>
+  </div>;
+}
+
+// ── New Agreement Wizard ──────────────────────────────────────────────────────
+const STEPS=["Client","Matter","Fees","Terms","Preview","Send"];
+
+function NewAgreement({agency,onSave,onToast}){
+  const[step,setStep]=useState(0);
+  const[sending,setSending]=useState(false);
+  const[sent,setSent]=useState(false);
+
+  // Form state
+  const[clientName,setClientName]=useState("");
+  const[clientEmail,setClientEmail]=useState("");
+  const[clientPhone,setClientPhone]=useState("");
+  const[clientAddress,setClientAddress]=useState("");
+  const[matterType,setMatterType]=useState("");
+  const[subclass,setSubclass]=useState("");
+  const[primaryName,setPrimaryName]=useState("");
+  const[primaryDOB,setPrimaryDOB]=useState("");
+  const[secondaryName,setSecondaryName]=useState("");
+  const[secondaryDOB,setSecondaryDOB]=useState("");
+  const[dep1Name,setDep1Name]=useState("");const[dep1DOB,setDep1DOB]=useState("");
+  const[dep2Name,setDep2Name]=useState("");const[dep2DOB,setDep2DOB]=useState("");
+  const[dep3Name,setDep3Name]=useState("");const[dep3DOB,setDep3DOB]=useState("");
+  const[sponsorName,setSponsorName]=useState("");
+  const[lodgementRef,setLodgementRef]=useState("");
+  const[agreementDate,setAgreementDate]=useState(fmtDate());
+  const[rmaSelection,setRmaSelection]=useState((agency.rmas||[]).find(r=>r.isDefault)?.id||(agency.rmas||[])[0]?.id||"");
+  const agreementRef=`${agency.agreementPrefix||"AGR"}-${new Date().getFullYear()}-${String((agency.agreementCounter||1)).padStart(4,"0")}`;
+  const[fee,setFee]=useState("");
+  const[disb,setDisb]=useState("");
+  const[paySchedule,setPaySchedule]=useState(agency.paySchedules[0]);
+  const[scope,setScope]=useState(agency.defaultScope);
+  const[specialTerms,setSpecialTerms]=useState(agency.defaultSpecialTerms||"");
+  const[emailMsg,setEmailMsg]=useState("");
+
+  useEffect(()=>{
+    setEmailMsg(`Dear ${clientName||""},\n\nPlease find your Service Agreement with ${agency.agencyName} ready for your review and e-signature.\n\nThis agreement covers: ${matterType||"your visa matter"}${subclass?" (Subclass "+subclass+")":""}.\n\nPlease review carefully and sign at your earliest convenience. Signing takes less than 2 minutes on any device.\n\nIf you have any questions before signing, please contact us.\n\nKind regards,\n${agency.agentName}\n${agency.agencyName}\n${agency.phone}`);
+  },[clientName,matterType,subclass]);
+
+  const canNext=()=>{
+    if(step===0)return clientName&&clientEmail;
+    if(step===1)return matterType;
+    if(step===2)return fee;
+    return true;
+  };
+
+  const handleSend=()=>{
+    setSending(true);
+    setTimeout(()=>{
+      setSending(false);setSent(true);
+      onSave({id:uid(),clientName,clientEmail,matterType,subclass,fee,status:"sent",date:fmtDate()});
+      onToast("Agreement sent for signature!");
+    },2000);
+  };
+
+  if(sent)return <div style={{textAlign:"center",padding:"60px 20px"}} className="fade">
+    <div style={{width:80,height:80,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 20px",fontSize:36,boxShadow:`0 8px 32px rgba(13,122,110,0.35)`}}>✓</div>
+    <div style={{fontSize:24,fontWeight:900,color:N,marginBottom:6}}>Agreement Sent!</div>
+    <div style={{fontSize:14,color:MU,marginBottom:4}}>Signing link sent to</div>
+    <div style={{fontSize:16,fontWeight:700,color:T,marginBottom:24}}>{clientEmail}</div>
+    <div style={{display:"flex",gap:10,justifyContent:"center"}}>
+      <Btn onClick={()=>onSave(null)}>➕ New Agreement</Btn>
+      <Btn variant="secondary">📄 View Agreement</Btn>
+    </div>
+  </div>;
+
+  // Preview doc
+  const PreviewDoc=()=>{
+    const cl=agency.clauses;
+    const matterText=(()=>{
+      const p=[];
+      p.push(`The Agent agrees to provide migration assistance for a ${matterType||"[Matter Type]"}${subclass?" (Subclass "+subclass+")":""} matter.`);
+      if(primaryName)p.push(`Primary Applicant: ${primaryName}${primaryDOB?" (DOB: "+primaryDOB+")":""}.`);
+      if(secondaryName)p.push(`Secondary Applicant: ${secondaryName}${secondaryDOB?" (DOB: "+secondaryDOB+")":""}.`);
+      const deps=[[dep1Name,dep1DOB,"Dependant 1"],[dep2Name,dep2DOB,"Dependant 2"],[dep3Name,dep3DOB,"Dependant 3"]].filter(([n])=>n).map(([n,d,l])=>`${l}: ${n}${d?" (DOB: "+d+")":""}`);
+      if(deps.length)p.push("Dependants: "+deps.join("; ")+".");
+      if(sponsorName)p.push(`Sponsor: ${sponsorName}.`);
+      if(lodgementRef)p.push(`File Ref: ${lodgementRef}.`);
+      return p.join(" ");
+    })();
+
+    const C2=({title,text,highlight})=><div style={{marginBottom:14,background:highlight?GP:null,border:highlight?`1.5px solid ${G}40`:null,borderRadius:highlight?8:null,padding:highlight?"12px 14px":null}}>
+      <div style={{fontSize:10,fontWeight:700,color:highlight?"#b8860b":N,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4,fontFamily:"sans-serif"}}>{title}</div>
+      <p style={{margin:0,fontSize:13,whiteSpace:"pre-line",lineHeight:1.65}}>{text}</p>
+    </div>;
+
+    return <div style={{background:W,border:`1.5px solid ${BD}`,borderRadius:12,padding:"40px 44px",fontFamily:"Georgia,serif",color:TX,lineHeight:1.75,boxShadow:"0 8px 40px rgba(10,22,40,0.1)",fontSize:14}}>
+      {/* Resolve selected RMA */}
+      {(()=>{
+        const selectedRma = rmaSelection==="any" ? null : (agency.rmas||[]).find(r=>r.id===rmaSelection) || (agency.rmas||[])[0];
+        const rmaName = rmaSelection==="any" ? agency.agencyName : (selectedRma?.name||agency.agentName);
+        const rmaMarn = rmaSelection==="any" ? "See authorised agents" : (selectedRma?.marn||agency.marn);
+        const rmaEmail = rmaSelection==="any" ? agency.email : (selectedRma?.email||agency.email);
+        const rmaPhone = rmaSelection==="any" ? agency.phone : (selectedRma?.phone||agency.phone);
+        const rmaAnyClause = `Immigration assistance under this agreement may be provided by any Registered Migration Agent authorised by ${agency.agencyName}, each of whom is bound by the Migration Agents Code of Conduct.`;
+        return null;
+      })()}
+
+      {/* Header */}
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:28,paddingBottom:20,borderBottom:`2px solid ${agency.brandColor||T}`}}>
+        <div style={{display:"flex",alignItems:"flex-start",gap:14}}>
+          {agency.logoUrl&&<img src={agency.logoUrl} style={{height:52,objectFit:"contain",marginRight:4}} alt="logo"/>}
+          <div>
+          <div style={{fontSize:9,letterSpacing:"0.18em",textTransform:"uppercase",color:agency.brandColor||T,fontFamily:"sans-serif",marginBottom:4}}>{agency.headerText||"Migration Agent Service Agreement"}</div>
+          <div style={{fontSize:22,fontWeight:700,color:N}}>{agency.agencyName}</div>
+          {(()=>{
+            const r=(agency.rmas||[]).find(x=>x.id===rmaSelection)||(agency.rmas||[])[0];
+            return <div style={{fontSize:12,color:"#666",fontFamily:"sans-serif",marginTop:3}}>
+              {r?.name||agency.agentName} · MARN {r?.marn||agency.marn} · {r?.phone||agency.phone} · {r?.email||agency.email}
+            </div>;
+          })()}
+          <div style={{fontSize:11,color:"#888",fontFamily:"sans-serif"}}>{agency.address}</div>
+          </div>
+        </div>
+        <div style={{textAlign:"right"}}>
+          <div style={{fontSize:11,color:MU,fontFamily:"sans-serif"}}>Agreement Ref</div>
+          <div style={{fontSize:14,fontWeight:700,color:N,fontFamily:"sans-serif",marginBottom:4}}>{agreementRef}</div>
+          <div style={{fontSize:11,color:MU,fontFamily:"sans-serif"}}>Date</div>
+          <div style={{fontSize:13,fontWeight:700,color:N,fontFamily:"sans-serif"}}>{agreementDate}</div>
+          <div style={{marginTop:8,padding:"3px 10px",background:TP,border:`1px solid ${T}30`,borderRadius:20,fontSize:10,color:T,fontWeight:700,fontFamily:"sans-serif",display:"inline-block"}}>AWAITING SIGNATURE</div>
+        </div>
+      </div>
+
+      {/* Code of conduct banner */}
+      <div style={{background:TP,border:`1px solid ${(agency.brandColor||T)}30`,borderRadius:8,padding:"10px 14px",marginBottom:20,fontSize:12,color:agency.brandColor||T}}>
+        <strong>Code of Conduct:</strong> This Agreement complies with the RMA Code of Conduct (March 2022). <span style={{color:T,textDecoration:"underline"}}>mara.gov.au</span>
+      </div>
+
+      {/* Parties */}
+      <p style={{margin:"0 0 12px",fontSize:14}}>This Agreement is entered into between:</p>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:22}}>
+        <div style={{background:TP,borderLeft:`3px solid ${T}`,borderRadius:"0 8px 8px 0",padding:"12px 16px"}}>
+          <div style={{fontSize:10,fontWeight:700,color:T,fontFamily:"sans-serif",textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:5}}>The Agent</div>
+          <strong>{agency.agentName}</strong><br/>Registered Migration Agent · MARN {agency.marn}<br/>{agency.agencyName}
+        </div>
+        <div style={{background:GP,borderLeft:`3px solid ${G}`,borderRadius:"0 8px 8px 0",padding:"12px 16px"}}>
+          <div style={{fontSize:10,fontWeight:700,color:"#b8860b",fontFamily:"sans-serif",textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:5}}>The Client</div>
+          <strong>{clientName||"[Client Name]"}</strong>
+          {clientAddress&&<><br/>{clientAddress}</>}
+          {clientEmail&&<><br/>{clientEmail}</>}
+          {clientPhone&&<><br/>{clientPhone}</>}
+        </div>
+      </div>
+
+      <C2 title="1. Matter & Parties" text={matterText}/>
+      <C2 title="2. Scope of Work" text={scope||"[Scope to be agreed]"}/>
+      <C2 title="3. Professional Fees & Disbursements" text={`Professional fee: AUD $${fee||"[amount]"}${disb?` — Estimated disbursements (incl. VAC): $${disb}`:""}.\nPayment: ${paySchedule}.\n\n${cl.disbursements||""}`}/>
+      <C2 title="4. Appointment of Agent" text={cl.appointmentOfAgent||""}/>
+      <C2 title="5. Email Protocol" text={cl.emailProtocol||""}/>
+      <C2 title="6. Agent Obligations" text={cl.agentObligations||""}/>
+      <C2 title="7. Client Obligations" text={cl.clientObligations||""}/>
+      <C2 title="8. Fees" text={cl.fees||""}/>
+      <C2 title="9. Termination" text={cl.termination||""}/>
+      <C2 title="10. Retention of Documents" text={cl.retentionOfDocuments||""}/>
+      <C2 title="11. Refunds" text={cl.refunds||""}/>
+      <C2 title="12. Confidentiality" text={cl.confidentiality||""}/>
+      <C2 title="13. Dispute Resolution" text={cl.disputeResolution||""}/>
+      <C2 title="14. Variation" text={cl.variation||""}/>
+      <C2 title="15. Governing Law" text={cl.governingLaw||""}/>
+      {specialTerms&&<C2 title="16. Special Terms" text={specialTerms} highlight/>}
+      <C2 title="Consumer Guide" text={cl.consumerGuide||""}/>
+
+      {/* Signatures */}
+      <div style={{marginTop:28,paddingTop:20,borderTop:`1.5px solid ${BD}`}}>
+        <div style={{fontSize:10,fontWeight:700,color:N,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:16,fontFamily:"sans-serif"}}>Signatures — I have read and understood the terms of this agreement</div>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:32}}>
+          {(()=>{
+            const r=(agency.rmas||[]).find(x=>x.id===rmaSelection)||(agency.rmas||[])[0];
+            const sigs=[{l:"Agent",name:r?.name||agency.agentName,role:`MARN ${r?.marn||agency.marn}`,c:T},{l:"Client",name:clientName||"[Client Name]",role:"Client",c:G}];
+            return sigs.map(s=><div key={s.l}>
+              <div style={{fontSize:10,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:MU,marginBottom:10,fontFamily:"sans-serif"}}>{s.l} Signature</div>
+              <div style={{borderBottom:`2px solid ${s.c}`,height:44,marginBottom:8,position:"relative"}}>
+                <div style={{position:"absolute",bottom:4,right:4,fontSize:10,color:s.c,fontFamily:"sans-serif"}}>✍ Sign here</div>
+              </div>
+              <strong style={{fontSize:13}}>{s.name}</strong>
+              <div style={{fontSize:12,color:MU,fontFamily:"sans-serif"}}>{s.role}</div>
+              <div style={{marginTop:12,borderBottom:`1px solid #ccc`,paddingBottom:3,fontSize:11,color:"#aaa",fontFamily:"sans-serif"}}>Date: ___________________</div>
+            </div>);
+          })()}
+        </div>
+      </div>
+      <div style={{marginTop:24,paddingTop:12,borderTop:`1px solid ${BD}`,textAlign:"center",fontSize:11,color:MU,fontFamily:"sans-serif"}}>
+        {agency.footerText&&<div style={{marginBottom:6,color:ST}}>{agency.footerText}</div>}
+        Generated by <strong style={{color:agency.brandColor||T}}>ImmiSign</strong> · immisign.com · MARA-compliant e-signature platform
+      </div>
+    </div>;
+  };
+
+  return <div style={{maxWidth:760,margin:"0 auto"}} className="fade">
+    {/* Progress */}
+    <div style={{display:"flex",marginBottom:20,background:W,borderRadius:11,border:`1.5px solid ${BD}`,overflow:"hidden"}}>
+      {STEPS.map((s,i)=>{const active=step===i,done=step>i;return(
+        <div key={s} onClick={()=>done&&setStep(i)} style={{flex:1,padding:"12px 6px",textAlign:"center",cursor:done?"pointer":"default",background:active?T:done?TP:W,borderRight:i<STEPS.length-1?`1px solid ${BD}`:"none",transition:"background 0.2s"}}>
+          <div style={{fontSize:10,fontWeight:800,letterSpacing:"0.07em",textTransform:"uppercase",color:active?W:done?T:MU}}>{done?"✓ ":`${i+1}. `}{s}</div>
+        </div>
+      );})}
+    </div>
+
+    <Card style={{marginBottom:16}}>
+      <div style={{fontSize:18,fontWeight:900,color:N,marginBottom:3}}>{["Client Details","Matter Details","Fees","Scope & Terms","Preview Agreement","Send to Client"][step]}</div>
+      <div style={{fontSize:13,color:MU,marginBottom:22}}>{["Enter the client's contact information.","Select matter type and applicant details.","Set professional fees and payment schedule.","Define scope of services and any special terms.","Review the complete MARA-compliant agreement.","Send secure signing link to your client."][step]}</div>
+
+      {step===0&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+        <Row><Field label="Client Full Name" req><Inp val={clientName} set={setClientName} ph="e.g. Harpreet Kaur"/></Field><Field label="Client Email" req><Inp val={clientEmail} set={setClientEmail} ph="client@email.com" type="email"/></Field></Row>
+        <Row><Field label="Phone"><Inp val={clientPhone} set={setClientPhone} ph="+61 4xx xxx xxx"/></Field><Field label="Address"><Inp val={clientAddress} set={setClientAddress} ph="Street, Suburb, State"/></Field></Row>
+      </div>}
+
+      {step===1&&<div style={{display:"flex",flexDirection:"column",gap:12}}>
+
+        {/* RMA Selector */}
+        <div style={{background:TP,borderRadius:10,border:`1.5px solid ${T}40`,padding:"14px 16px",marginBottom:4}}>
+          <Lbl>Responsible RMA for This Matter</Lbl>
+          <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:6}}>
+            {/* Named RMAs */}
+            {(agency.rmas||[]).filter(r=>r.status==="active").map(r=><label key={r.id} style={{display:"flex",alignItems:"center",gap:10,cursor:"pointer",padding:"10px 12px",borderRadius:8,border:`1.5px solid ${rmaSelection===r.id?T:BD}`,background:rmaSelection===r.id?TP:W,transition:"all 0.15s"}}>
+              <input type="radio" name="rma" value={r.id} checked={rmaSelection===r.id} onChange={()=>setRmaSelection(r.id)} style={{accentColor:T}}/>
+              <div style={{width:32,height:32,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:800,color:W,flexShrink:0}}>{r.name.charAt(0)}</div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:14,fontWeight:700,color:N}}>{r.name} {r.isDefault&&<span style={{fontSize:11,color:T,fontWeight:600}}>(Default)</span>}</div>
+                <div style={{fontSize:11,color:MU}}>MARN {r.marn} · {r.role}{r.email&&" · "+r.email}</div>
+              </div>
+            </label>)}
+
+          </div>
+        </div>
+
+        <Row>
+          <Field label="Matter Type" req><Sel val={matterType} set={setMatterType} opts={agency.matterTypes} ph="Select matter type..."/></Field>
+          <Field label="Visa Subclass"><Inp val={subclass} set={setSubclass} ph="e.g. 820, 190, 482, 838"/></Field>
+        </Row>
+        <Divider label="Primary Applicant"/>
+        <Row><Field label="Primary Applicant Name"><Inp val={primaryName} set={setPrimaryName} ph="Full legal name"/></Field><Field label="Date of Birth"><Inp val={primaryDOB} set={setPrimaryDOB} ph="DD/MM/YYYY"/></Field></Row>
+        <Divider label="Secondary Applicant (if any)"/>
+        <Row><Field label="Secondary Applicant Name"><Inp val={secondaryName} set={setSecondaryName} ph="e.g. Sponsor / Co-applicant"/></Field><Field label="Date of Birth"><Inp val={secondaryDOB} set={setSecondaryDOB} ph="DD/MM/YYYY"/></Field></Row>
+        <Divider label="Dependant Applicants (if any)"/>
+        <Row><Field label="Dependant 1 — Full Name"><Inp val={dep1Name} set={setDep1Name} ph="Full legal name"/></Field><Field label="Date of Birth"><Inp val={dep1DOB} set={setDep1DOB} ph="DD/MM/YYYY"/></Field></Row>
+        <Row><Field label="Dependant 2 — Full Name"><Inp val={dep2Name} set={setDep2Name} ph="Full legal name"/></Field><Field label="Date of Birth"><Inp val={dep2DOB} set={setDep2DOB} ph="DD/MM/YYYY"/></Field></Row>
+        <Row><Field label="Dependant 3 — Full Name"><Inp val={dep3Name} set={setDep3Name} ph="Full legal name"/></Field><Field label="Date of Birth"><Inp val={dep3DOB} set={setDep3DOB} ph="DD/MM/YYYY"/></Field></Row>
+        <Divider label="Sponsor & Reference"/>
+        <Row><Field label="Sponsor Name"><Inp val={sponsorName} set={setSponsorName} ph="If applicable"/></Field><Field label="File / Lodgement Ref"><Inp val={lodgementRef} set={setLodgementRef} ph="Internal reference"/></Field></Row>
+        <Row><Field label="Agreement Date"><Inp val={agreementDate} set={setAgreementDate}/></Field><div/></Row>
+      </div>}
+
+      {step===2&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+        <Row><Field label="Professional Fee (AUD)" req><Inp val={fee} set={setFee} ph="e.g. 3500"/></Field><Field label="Estimated Disbursements (AUD)"><Inp val={disb} set={setDisb} ph="e.g. 4640 (VAC)"/></Field></Row>
+        <Field label="Payment Schedule"><Sel val={paySchedule} set={setPaySchedule} opts={agency.paySchedules}/></Field>
+        <div style={{background:TP,border:`1px solid ${T}30`,borderRadius:9,padding:"11px 14px",fontSize:13,color:T}}>
+          <strong>💡 Tip:</strong> Add or customise payment schedules in Settings → Payment Schedules.
+        </div>
+      </div>}
+
+      {step===3&&<div style={{display:"flex",flexDirection:"column",gap:18}}>
+        <div>
+          <Lbl>Scope of Services</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>Describe exactly what is included. Be specific — this protects both you and the client.</div>
+          <TA val={scope} set={setScope} rows={7} ph="e.g. Preparation and lodgement of SC 820 Partner Visa&#10;Preparation of Form 40SP sponsor application&#10;Response to any s56/s57 Department requests&#10;Liaison with the Department of Home Affairs"/>
+        </div>
+        <Divider label="Special Terms"/>
+        <div>
+          <Lbl>Special Terms for This Agreement</Lbl>
+          <div style={{fontSize:12,color:MU,marginBottom:8}}>Matter-specific terms. Highlighted in gold in the agreement. Leave blank if none.</div>
+          <TA val={specialTerms} set={setSpecialTerms} rows={4} ph="e.g. Fee covers primary application only. Dependants quoted separately..."/>
+        </div>
+      </div>}
+
+      {step===4&&<PreviewDoc/>}
+
+      {step===5&&<div>
+        <div style={{background:TP,border:`1.5px solid ${T}40`,borderRadius:10,padding:"11px 14px",marginBottom:18,fontSize:13,color:T,display:"flex",gap:8}}>
+          <span>🔒</span><div><strong>Secure signing link</strong> will be emailed to <strong>{clientEmail||"[no email — go back to Step 1]"}</strong>.</div>
+        </div>
+        <div style={{background:OF,borderRadius:10,padding:"14px 18px",marginBottom:18,border:`1.5px solid ${BD}`}}>
+          <div style={{fontSize:11,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:MU,marginBottom:10}}>Summary</div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+            {[["Client",clientName||"—"],["Email",clientEmail||"—"],["Matter",matterType||"—"],["Subclass",subclass||"—"],["Fee",fee?`$${fee} AUD`:"—"],["Agent",agency.agentName]].map(([k,v])=><div key={k}>
+              <div style={{fontSize:10,color:MU,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>{k}</div>
+              <div style={{fontSize:13,color:TX,fontWeight:600,marginTop:2}}>{v}</div>
+            </div>)}
+          </div>
+        </div>
+        <Field label="Email Message to Client"><TA val={emailMsg} set={setEmailMsg} rows={9}/></Field>
+        <div style={{display:"flex",gap:18,margin:"14px 0",flexWrap:"wrap"}}>
+          {["CC me on this email","Auto-remind if unsigned after 7 days","Email me signed copy instantly"].map(l=><label key={l} style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:ST}}><input type="checkbox" defaultChecked style={{accentColor:T}}/>{l}</label>)}
+        </div>
+        <button onClick={handleSend} disabled={sending||!clientEmail} style={{width:"100%",padding:"14px",borderRadius:10,border:"none",background:!clientEmail?"#e2e8f0":sending?T:`linear-gradient(135deg,${T},${TL})`,color:!clientEmail?"#aaa":W,fontSize:15,fontWeight:800,cursor:sending||!clientEmail?"not-allowed":"pointer",boxShadow:clientEmail&&!sending?`0 4px 16px rgba(13,122,110,0.35)`:"none"}}>
+          {sending?"⏳  Sending secure signing link...":"🚀  Send Agreement for Signature"}
+        </button>
+        {!clientEmail&&<div style={{fontSize:12,color:RD,marginTop:8,textAlign:"center"}}>Client email required — go back to Step 1.</div>}
+      </div>}
+    </Card>
+
+    {step<5&&<div style={{display:"flex",justifyContent:"space-between"}}>
+      <Btn variant="secondary" onClick={()=>setStep(s=>Math.max(0,s-1))} disabled={step===0}>← Back</Btn>
+      <Btn onClick={()=>setStep(s=>Math.min(5,s+1))} disabled={!canNext()}>{step===4?"Proceed to Send →":"Continue →"}</Btn>
+    </div>}
+  </div>;
+}
+
+// ── DocSign Component ──────────────────────────────────────────────────────────
+function DocSign({agency,sentDocs,onSend,onToast,library}){
+  const[step,setStep]=useState(0); // 0=upload 1=signers 2=preview 3=send 4=done
+  const[docName,setDocName]=useState("");
+  const[docFile,setDocFile]=useState(null);
+  const[docSource,setDocSource]=useState("upload"); // upload | library
+  const[selectedLib,setSelectedLib]=useState("");
+  const[signers,setSigners]=useState([{id:uid(),name:"",email:"",role:"Client"}]);
+  const[message,setMessage]=useState("");
+  const[sending,setSending]=useState(false);
+  const[tab,setTab]=useState("send"); // send | history
+
+  const addSigner=()=>setSigners(p=>[...p,{id:uid(),name:"",email:"",role:"Client"}]);
+  const removeSigner=id=>setSigners(p=>p.filter(s=>s.id!==id));
+  const setSigner=(id,field,val)=>setSigners(p=>p.map(s=>s.id===id?{...s,[field]:val}:s));
+
+  const canNext=()=>{
+    if(step===0)return docName.trim()&&(docFile||selectedLib);
+    if(step===1)return signers.every(s=>s.name.trim()&&s.email.trim());
+    return true;
+  };
+
+  useEffect(()=>{
+    if(signers[0]?.name){
+      setMessage(`Dear ${signers[0].name},
+
+Please find the document "${docName}" ready for your review and signature.
+
+This will take less than 2 minutes to sign on any device.
+
+If you have any questions please contact us.
+
+Kind regards,
+${agency.agentName}
+${agency.agencyName}
+${agency.phone}`);
+    }
+  },[signers[0]?.name, docName]);
+
+  const handleSend=()=>{
+    setSending(true);
+    setTimeout(()=>{
+      setSending(false);
+      setStep(4);
+      onSend({id:uid(),docName,clientName:signers[0]?.name,clientEmail:signers[0]?.email,status:"sent",date:fmtDate()});
+      onToast("Document sent for signature!");
+    },2000);
+  };
+
+  const reset=()=>{setStep(0);setDocName("");setDocFile(null);setSelectedLib("");setSigners([{id:uid(),name:"",email:"",role:"Client"}]);};
+
+  const STEPS=["Document","Signers","Preview","Send"];
+
+  if(step===4)return(
+    <div style={{textAlign:"center",padding:"60px 20px",maxWidth:500,margin:"0 auto"}} className="fade">
+      <div style={{width:80,height:80,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 20px",fontSize:36,boxShadow:`0 8px 32px rgba(13,122,110,0.35)`}}>✓</div>
+      <div style={{fontSize:24,fontWeight:900,color:N,marginBottom:6}}>Document Sent!</div>
+      <div style={{fontSize:14,color:MU,marginBottom:4}}>Signing link sent to</div>
+      <div style={{fontSize:16,fontWeight:700,color:T,marginBottom:6}}>{signers[0]?.email}</div>
+      {signers.length>1&&<div style={{fontSize:13,color:MU,marginBottom:24}}>+{signers.length-1} additional signer{signers.length>2?"s":""}</div>}
+      <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap"}}>
+        <Btn onClick={reset}>📄 Send Another</Btn>
+        <Btn variant="secondary">🔗 Copy Signing Link</Btn>
+      </div>
+    </div>
+  );
+
+  return <div style={{maxWidth:760,margin:"0 auto"}} className="fade">
+    {/* Tab switcher */}
+    <div style={{display:"flex",gap:4,marginBottom:20}}>
+      {[["send","✍ Send for Signature"],["history","📋 Sent Documents"]].map(([v,l])=>
+        <button key={v} onClick={()=>setTab(v)} style={{padding:"9px 18px",borderRadius:8,border:"none",background:tab===v?N:"rgba(0,0,0,0.06)",color:tab===v?W:ST,fontSize:13,fontWeight:700,cursor:"pointer"}}>
+          {l}
+        </button>
+      )}
+    </div>
+
+    {tab==="history"&&<div className="fade">
+      <div style={{background:W,borderRadius:14,border:`1.5px solid ${BD}`,overflow:"hidden",boxShadow:"0 2px 12px rgba(0,0,0,0.05)"}}>
+        <div style={{padding:"14px 22px",borderBottom:`1px solid ${BD}`,background:OF}}>
+          <span style={{fontSize:13,fontWeight:800,color:N,textTransform:"uppercase",letterSpacing:"0.06em"}}>Sent Documents</span>
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"2fr 1.5fr 1fr 1fr 80px",padding:"9px 22px",background:"#fafafa",borderBottom:`1px solid ${BD}`}}>
+          {["DOCUMENT","CLIENT","DATE","STATUS",""].map(h=><div key={h} style={{fontSize:10,fontWeight:800,letterSpacing:"0.1em",color:MU}}>{h}</div>)}
+        </div>
+        {sentDocs.map((d,i)=><div key={d.id}
+          style={{display:"grid",gridTemplateColumns:"2fr 1.5fr 1fr 1fr 80px",padding:"13px 22px",borderBottom:i<sentDocs.length-1?`1px solid ${BD}`:"none",alignItems:"center"}}
+          onMouseEnter={e=>e.currentTarget.style.background=OF} onMouseLeave={e=>e.currentTarget.style.background="transparent"}>
+          <div style={{fontWeight:700,fontSize:14,color:N}}>{d.docName}</div>
+          <div><div style={{fontSize:13,color:ST}}>{d.clientName}</div><div style={{fontSize:11,color:MU}}>{d.clientEmail}</div></div>
+          <div style={{fontSize:12,color:MU}}>{d.date}</div>
+          <Badge status={d.status}/>
+          <Btn variant="secondary" small>View</Btn>
+        </div>)}
+      </div>
+    </div>}
+
+    {tab==="send"&&<>
+      {/* Progress */}
+      <div style={{display:"flex",marginBottom:20,background:W,borderRadius:11,border:`1.5px solid ${BD}`,overflow:"hidden"}}>
+        {STEPS.map((s,i)=>{const active=step===i,done=step>i;return(
+          <div key={s} onClick={()=>done&&setStep(i)} style={{flex:1,padding:"12px 6px",textAlign:"center",cursor:done?"pointer":"default",background:active?T:done?TP:W,borderRight:i<STEPS.length-1?`1px solid ${BD}`:"none",transition:"background 0.2s"}}>
+            <div style={{fontSize:10,fontWeight:800,letterSpacing:"0.07em",textTransform:"uppercase",color:active?W:done?T:MU}}>{done?"✓ ":`${i+1}. `}{s}</div>
+          </div>
+        );})}
+      </div>
+
+      <Card style={{marginBottom:16}}>
+        <div style={{fontSize:18,fontWeight:900,color:N,marginBottom:3}}>{["Upload Document","Add Signers","Preview & Confirm","Send"][step]}</div>
+        <div style={{fontSize:13,color:MU,marginBottom:22}}>{["Upload a migration document or choose from your library of MARA-approved templates.","Add all parties who need to sign — applicant, sponsor, witness etc.","Confirm document and signer details before sending.","Send secure signing links to all parties."][step]}</div>
+
+        {/* Step 0 — Upload */}
+        {step===0&&<div style={{display:"flex",flexDirection:"column",gap:16}}>
+          {/* Source toggle */}
+          <div style={{display:"flex",background:OF,borderRadius:9,border:`1.5px solid ${BD}`,padding:4,width:"fit-content"}}>
+            {[["upload","📁 Upload New"],["library","📚 From Library"]].map(([v,l])=>
+              <button key={v} onClick={()=>setDocSource(v)} style={{padding:"8px 16px",borderRadius:7,border:"none",background:docSource===v?W:"transparent",color:docSource===v?N:MU,fontSize:13,fontWeight:700,cursor:"pointer",boxShadow:docSource===v?"0 1px 4px rgba(0,0,0,0.1)":"none"}}>
+                {l}
+              </button>
+            )}
+          </div>
+
+          {docSource==="upload"&&<>
+            <Field label="Document Name" req>
+              <Inp val={docName} set={setDocName} ph="e.g. Authority to Act, Privacy Consent Form"/>
+            </Field>
+            {/* Drop zone */}
+            <label style={{display:"block",border:`2px dashed ${docFile?T:BD}`,borderRadius:12,padding:"32px 20px",textAlign:"center",cursor:"pointer",background:docFile?TP:OF,transition:"all 0.2s"}}>
+              <input type="file" accept=".pdf,.doc,.docx" style={{display:"none"}} onChange={e=>{
+                const f=e.target.files[0];
+                if(f){setDocFile(f);if(!docName)setDocName(f.name.replace(/\.[^.]+$/,""));}
+              }}/>
+              {docFile
+                ?<div>
+                  <div style={{fontSize:32,marginBottom:8}}>📄</div>
+                  <div style={{fontSize:15,fontWeight:700,color:T}}>{docFile.name}</div>
+                  <div style={{fontSize:12,color:MU,marginTop:4}}>{(docFile.size/1024).toFixed(0)} KB · Click to change</div>
+                </div>
+                :<div>
+                  <div style={{fontSize:40,marginBottom:10}}>📁</div>
+                  <div style={{fontSize:15,fontWeight:700,color:N,marginBottom:4}}>Drop your document here</div>
+                  <div style={{fontSize:13,color:MU}}>or click to browse · PDF, Word (.doc, .docx)</div>
+                </div>
+              }
+            </label>
+            {/* Save to library option */}
+            <label style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer",fontSize:13,color:ST}}>
+              <input type="checkbox" defaultChecked style={{accentColor:T}}/>
+              Save to Document Library for future use
+            </label>
+          </>}
+
+          {docSource==="library"&&<>
+            <Field label="Select from Library" req>
+              <Sel val={selectedLib} set={v=>{setSelectedLib(v);const d=library.find(l=>l.id===v);if(d)setDocName(d.name);}} opts={library.map(l=>({value:l.id,label:`${l.name} (${l.category})`}))} ph="Choose a document..."/>
+            </Field>
+            {selectedLib&&<div style={{background:TP,border:`1.5px solid ${T}40`,borderRadius:10,padding:"12px 16px",display:"flex",alignItems:"center",gap:12}}>
+              <span style={{fontSize:28}}>📄</span>
+              <div>
+                <div style={{fontSize:14,fontWeight:700,color:N}}>{docName}</div>
+                <div style={{fontSize:12,color:MU}}>{library.find(l=>l.id===selectedLib)?.category} · Used {library.find(l=>l.id===selectedLib)?.uses} times</div>
+              </div>
+            </div>}
+            <Field label="Document Name (customise if needed)">
+              <Inp val={docName} set={setDocName} ph="Override name for this send..."/>
+            </Field>
+          </>}
+        </div>}
+
+        {/* Step 1 — Signers */}
+        {step===1&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+          {signers.map((s,i)=><div key={s.id} style={{background:OF,borderRadius:10,padding:"14px 16px",border:`1.5px solid ${BD}`,position:"relative"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <div style={{width:28,height:28,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:800,color:W}}>{i+1}</div>
+                <span style={{fontSize:13,fontWeight:700,color:N}}>Signer {i+1}</span>
+              </div>
+              {signers.length>1&&<button onClick={()=>removeSigner(s.id)} style={{background:"none",border:"none",cursor:"pointer",color:MU,fontSize:18,lineHeight:1}}>×</button>}
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+              <Field label="Full Name" req><Inp val={s.name} set={v=>setSigner(s.id,"name",v)} ph="Full legal name"/></Field>
+              <Field label="Email" req><Inp val={s.email} set={v=>setSigner(s.id,"email",v)} ph="signer@email.com" type="email"/></Field>
+              <Field label="Role"><Sel val={s.role} set={v=>setSigner(s.id,"role",v)} opts={["Primary Applicant","Secondary Applicant","Sponsor","Sponsoring Partner","Parent","Child Applicant","Witness","Migration Agent","Other"]}/></Field>
+            </div>
+          </div>)}
+          <button onClick={addSigner} style={{padding:"10px",borderRadius:9,border:`2px dashed ${T}`,background:TP,color:T,fontSize:13,fontWeight:700,cursor:"pointer",width:"100%"}}>
+            + Add Another Signer
+          </button>
+          <div style={{background:GP,border:`1px solid ${G}40`,borderRadius:9,padding:"10px 14px",fontSize:13,color:"#7a5c10"}}>
+            💡 All parties receive individual secure signing links. The document is marked complete once all parties have signed. Fully MARA-compliant audit trail included.
+          </div>
+        </div>}
+
+        {/* Step 2 — Preview/Confirm */}
+        {step===2&&<div style={{display:"flex",flexDirection:"column",gap:14}}>
+          <div style={{background:OF,borderRadius:12,padding:"20px",border:`1.5px solid ${BD}`}}>
+            <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:16,paddingBottom:16,borderBottom:`1px solid ${BD}`}}>
+              <div style={{width:52,height:52,borderRadius:10,background:TP,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,flexShrink:0}}>📄</div>
+              <div>
+                <div style={{fontSize:16,fontWeight:800,color:N}}>{docName}</div>
+                <div style={{fontSize:12,color:MU}}>{docFile?`${(docFile.size/1024).toFixed(0)} KB · Uploaded`:"From library"} · {fmtDate()}</div>
+              </div>
+            </div>
+            <div style={{fontSize:12,fontWeight:700,color:MU,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:10}}>Signers</div>
+            {signers.map((s,i)=><div key={s.id} style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
+              <div style={{width:28,height:28,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:800,color:W,flexShrink:0}}>{i+1}</div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:13,fontWeight:700,color:N}}>{s.name}</div>
+                <div style={{fontSize:12,color:MU}}>{s.email} · {s.role}</div>
+              </div>
+              <span style={{fontSize:11,padding:"3px 9px",borderRadius:10,background:"#fef9e7",color:"#b7770d",fontWeight:700}}>Awaiting</span>
+            </div>)}
+          </div>
+          <div style={{background:TP,border:`1px solid ${T}30`,borderRadius:9,padding:"11px 14px",fontSize:13,color:T}}>
+            ✅ <strong>Ready to send.</strong> Each signer will receive an individual secure signing link via email.
+          </div>
+        </div>}
+
+        {/* Step 3 — Send */}
+        {step===3&&<div>
+          <div style={{background:TP,border:`1.5px solid ${T}40`,borderRadius:10,padding:"11px 14px",marginBottom:18,fontSize:13,color:T,display:"flex",gap:8}}>
+            <span>🔒</span>
+            <div>Secure signing links will be sent to <strong>{signers.length} signer{signers.length>1?"s":""}</strong>.</div>
+          </div>
+          <Field label="Email Message">
+            <textarea value={message} onChange={e=>setMessage(e.target.value)} rows={8}
+              style={{width:"100%",padding:"10px 13px",borderRadius:8,border:`1.5px solid ${BD}`,fontSize:14,color:TX,outline:"none",resize:"vertical",lineHeight:1.6,fontFamily:"inherit"}}/>
+          </Field>
+          <div style={{display:"flex",gap:18,margin:"14px 0",flexWrap:"wrap"}}>
+            {["CC me on all emails","Auto-remind unsigned after 7 days","Email me when all signers complete"].map(l=><label key={l} style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:ST}}><input type="checkbox" defaultChecked style={{accentColor:T}}/>{l}</label>)}
+          </div>
+          <button onClick={handleSend} disabled={sending}
+            style={{width:"100%",padding:"14px",borderRadius:10,border:"none",background:sending?T:`linear-gradient(135deg,${T},${TL})`,color:W,fontSize:15,fontWeight:800,cursor:sending?"not-allowed":"pointer",boxShadow:`0 4px 16px rgba(13,122,110,0.35)`}}>
+            {sending?"⏳  Sending signing links...":"🚀  Send for Signature"}
+          </button>
+        </div>}
+      </Card>
+
+      {step<4&&<div style={{display:"flex",justifyContent:"space-between"}}>
+        <Btn variant="secondary" onClick={()=>setStep(s=>Math.max(0,s-1))} disabled={step===0}>← Back</Btn>
+        <Btn onClick={()=>setStep(s=>Math.min(3,s+1))} disabled={!canNext()}>{step===2?"Proceed to Send →":"Continue →"}</Btn>
+      </div>}
+    </>}
+  </div>;
+}
+
+// ── DocLibrary Component ────────────────────────────────────────────────────
+function DocLibrary({agency,library,setLibrary,onToast,onSend}){
+  const[showUpload,setShowUpload]=useState(false);
+  const[newDoc,setNewDoc]=useState({name:"",category:"Migration",file:null});
+  const[search,setSearch]=useState("");
+  const[filterCat,setFilterCat]=useState("All");
+
+  const categories=["All",...[...new Set(library.map(d=>d.category))]];
+  const filtered=library.filter(d=>{
+    const matchSearch=d.name.toLowerCase().includes(search.toLowerCase());
+    const matchCat=filterCat==="All"||d.category===filterCat;
+    return matchSearch&&matchCat;
+  });
+
+  const addDoc=()=>{
+    if(!newDoc.name.trim())return;
+    setLibrary(p=>[...p,{id:uid(),name:newDoc.name,category:newDoc.category,uses:0,lastUsed:"Never"}]);
+    setNewDoc({name:"",category:"Migration",file:null});
+    setShowUpload(false);
+    onToast("Document added to library");
+  };
+  const removeDoc=id=>{setLibrary(p=>p.filter(d=>d.id!==id));onToast("Document removed");};
+
+  const CAT_COLOURS={"All Visa Streams":{bg:TP,c:T},"Partner Visa":{bg:"#fde8f5",c:"#9b1d6a"},"Parent Visa":{bg:GP,c:"#b8860b"},"Skilled Migration":{bg:"#e8f0fe",c:"#1a56cc"},"Employer Sponsored":{bg:"#e6fff0",c:"#1a7a50"},"Student Visa":{bg:"#f5e6ff",c:"#7e22ce"},"ART / Appeals":{bg:"#fdf0ee",c:"#c0392b"},"Character & Health":{bg:"#fff3e0",c:"#e67e22"}};
+  const catStyle=cat=>CAT_COLOURS[cat]||{bg:OF,c:MU};
+
+  return <div className="fade">
+    {/* Header */}
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:24}}>
+      <div>
+        <div style={{fontSize:24,fontWeight:900,color:N,letterSpacing:"-0.03em",marginBottom:3}}>Migration Document Library</div>
+        <div style={{fontSize:14,color:MU}}>Your MARA-compliant document templates. Upload once, send to any client — stat decs, authorities, declarations, checklists and more.</div>
+      </div>
+      <div style={{display:"flex",gap:8}}>
+        <Btn variant="secondary" onClick={onSend}>✍ Send a Doc</Btn>
+        <Btn onClick={()=>setShowUpload(!showUpload)}>{showUpload?"Cancel":"+ Add Document"}</Btn>
+      </div>
+    </div>
+
+    {/* Upload form */}
+    {showUpload&&<Card style={{marginBottom:20,border:`1.5px solid ${T}40`,background:TP}}>
+      <div style={{fontSize:14,fontWeight:800,color:T,marginBottom:14}}>Add New Document to Library</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:14}}>
+        <Field label="Document Name" req><Inp val={newDoc.name} set={v=>setNewDoc(p=>({...p,name:v}))} ph="e.g. Authority to Act"/></Field>
+        <Field label="Category"><Sel val={newDoc.category} set={v=>setNewDoc(p=>({...p,category:v}))} opts={["All Visa Streams","Partner Visa","Parent Visa","Skilled Migration","Employer Sponsored","Student Visa","Visitor Visa","ART / Appeals","Character & Health","Other"]}/></Field>
+      </div>
+      <label style={{display:"block",border:`2px dashed ${T}`,borderRadius:10,padding:"20px",textAlign:"center",cursor:"pointer",background:W,marginBottom:14}}>
+        <input type="file" accept=".pdf,.doc,.docx" style={{display:"none"}} onChange={e=>{const f=e.target.files[0];if(f){setNewDoc(p=>({...p,file:f}));if(!newDoc.name)setNewDoc(p=>({...p,name:f.name.replace(/\.[^.]+$/,""),file:f}));}}}/>
+        {newDoc.file
+          ?<div style={{fontSize:14,fontWeight:700,color:T}}>📄 {newDoc.file.name} <span style={{color:MU,fontWeight:400,fontSize:12}}>({(newDoc.file.size/1024).toFixed(0)} KB)</span></div>
+          :<div style={{fontSize:13,color:MU}}>📁 Click to upload PDF or Word document</div>
+        }
+      </label>
+      <div style={{display:"flex",gap:10}}>
+        <Btn onClick={addDoc}>Save to Library</Btn>
+        <Btn variant="secondary" onClick={()=>setShowUpload(false)}>Cancel</Btn>
+      </div>
+    </Card>}
+
+    {/* Stats */}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:14,marginBottom:20}}>
+      {[
+        {l:"Total Documents",v:library.length,icon:"📄",c:N},
+        {l:"Total Sends",v:library.reduce((a,d)=>a+d.uses,0),icon:"✉️",c:T},
+        {l:"Categories",v:[...new Set(library.map(d=>d.category))].length,icon:"🗂️",c:"#8e44ad"},
+        {l:"Most Used",v:library.sort((a,b)=>b.uses-a.uses)[0]?.name.split(" ")[0]||"—",icon:"⭐",c:"#e67e22"},
+      ].map(s=><div key={s.l} style={{background:W,borderRadius:12,border:`1.5px solid ${BD}`,padding:"16px 18px",borderTop:`3px solid ${s.c}`}}>
+        <div style={{fontSize:20}}>{s.icon}</div>
+        <div style={{fontSize:22,fontWeight:900,color:s.c,margin:"4px 0 2px",letterSpacing:"-0.03em"}}>{s.v}</div>
+        <div style={{fontSize:11,color:MU,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.06em"}}>{s.l}</div>
+      </div>)}
+    </div>
+
+    {/* Search + filter */}
+    <div style={{display:"flex",gap:10,marginBottom:16,alignItems:"center"}}>
+      <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search documents..."
+        style={{flex:1,padding:"9px 14px",borderRadius:8,border:`1.5px solid ${BD}`,fontSize:14,outline:"none",fontFamily:"inherit"}}/>
+      <div style={{display:"flex",gap:6}}>
+        {categories.map(c=><button key={c} onClick={()=>setFilterCat(c)}
+          style={{padding:"7px 14px",borderRadius:7,border:"none",background:filterCat===c?N:OF,color:filterCat===c?W:ST,fontSize:12,fontWeight:700,cursor:"pointer"}}>
+          {c}
+        </button>)}
+      </div>
+    </div>
+
+    {/* Document grid */}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14}}>
+      {filtered.map(d=>{
+        const cs=catStyle(d.category);
+        return <div key={d.id} style={{background:W,borderRadius:12,border:`1.5px solid ${BD}`,padding:"18px 20px",boxShadow:"0 2px 8px rgba(0,0,0,0.04)",transition:"box-shadow 0.2s",cursor:"pointer"}}
+          onMouseEnter={e=>e.currentTarget.style.boxShadow="0 4px 20px rgba(0,0,0,0.10)"}
+          onMouseLeave={e=>e.currentTarget.style.boxShadow="0 2px 8px rgba(0,0,0,0.04)"}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:12}}>
+            <div style={{width:44,height:44,borderRadius:10,background:cs.bg,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22}}>📄</div>
+            <span style={{fontSize:11,padding:"3px 9px",borderRadius:10,background:cs.bg,color:cs.c,fontWeight:700}}>{d.category}</span>
+          </div>
+          <div style={{fontSize:15,fontWeight:800,color:N,marginBottom:4,lineHeight:1.3}}>{d.name}</div>
+          <div style={{fontSize:12,color:MU,marginBottom:14}}>Used {d.uses} times · Last: {d.lastUsed}</div>
+          <div style={{display:"flex",gap:8}}>
+            <button onClick={onSend} style={{flex:1,padding:"7px",borderRadius:7,border:"none",background:`linear-gradient(135deg,${T},${TL})`,color:W,fontSize:12,fontWeight:700,cursor:"pointer"}}>✍ Send</button>
+            <button onClick={()=>removeDoc(d.id)} style={{padding:"7px 10px",borderRadius:7,border:"1.5px solid #fcd0cc",background:"#fdf0ee",color:RD,fontSize:12,fontWeight:700,cursor:"pointer"}}>✕</button>
+          </div>
+        </div>;
+      })}
+      {/* Empty add card */}
+      <div onClick={()=>setShowUpload(true)} style={{background:OF,borderRadius:12,border:`2px dashed ${BD}`,padding:"18px 20px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",cursor:"pointer",minHeight:160,transition:"all 0.2s"}}
+        onMouseEnter={e=>{e.currentTarget.style.borderColor=T;e.currentTarget.style.background=TP;}}
+        onMouseLeave={e=>{e.currentTarget.style.borderColor=BD;e.currentTarget.style.background=OF;}}>
+        <div style={{fontSize:32,marginBottom:8}}>➕</div>
+        <div style={{fontSize:13,fontWeight:700,color:MU}}>Add Document</div>
+      </div>
+    </div>
+  </div>;
+}
+
+// ── Main App ──────────────────────────────────────────────────────────────────
+function App(){
+  const[screen,setScreen]=useState("auth");
+  const[view,setView]=useState("dashboard");
+  const[agency,setAgency]=useState(SEED);
+  const[agreements,setAgreements]=useState(MOCK_AGREEMENTS);
+  const[sentDocs,setSentDocs]=useState(MOCK_SENDDOCS);
+  const[library,setLibrary]=useState(MOCK_DOCS);
+  const[toast,setToast]=useState(null);
+
+  const showToast=msg=>setToast(msg);
+  const handleAuth=ag=>{setAgency(ag);setScreen("app");setView("dashboard");};
+  const handleSave=ag=>{if(ag)setAgreements(p=>[ag,...p]);setView("dashboard");};
+  const navTo=v=>{setView(v);};
+
+  if(screen==="auth")return <><AuthScreen onAuth={handleAuth}/>{toast&&<Toast msg={toast} onClose={()=>setToast(null)}/>}</>;
+
+  return <div style={{minHeight:"100vh",background:OF,display:"flex",flexDirection:"column"}}>
+    {/* Nav */}
+    <nav style={{background:N,height:58,display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 24px",boxShadow:"0 2px 16px rgba(0,0,0,0.2)",position:"sticky",top:0,zIndex:100,flexShrink:0}}>
+      <Logo/>
+      <div style={{display:"flex",gap:4}}>
+        {[["dashboard","Dashboard"],["new","+ New Agreement"],["docsign","📄 Send a Document"],["library","📚 Document Library"],["settings","Settings"]].map(([v,l])=>
+          <button key={v} onClick={()=>navTo(v)} style={{padding:"7px 15px",borderRadius:7,border:"none",background:view===v?T:"rgba(255,255,255,0.08)",color:view===v?W:"rgba(255,255,255,0.7)",fontSize:13,fontWeight:700,cursor:"pointer",transition:"all 0.18s"}}>
+            {l}
+          </button>
+        )}
+      </div>
+      <div style={{display:"flex",alignItems:"center",gap:10}}>
+        <div style={{textAlign:"right"}}>
+          <div style={{color:W,fontSize:13,fontWeight:600}}>{agency.agentName}</div>
+          <div style={{color:"#7a9cc0",fontSize:11}}>MARN {agency.marn} · {agency.agencyName}</div>
+        </div>
+        <div style={{width:34,height:34,borderRadius:"50%",background:`linear-gradient(135deg,${T},${TL})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:13,fontWeight:800,color:W}}>{agency.agentName.charAt(0)}</div>
+        <button onClick={()=>setScreen("auth")} style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"rgba(255,255,255,0.6)",borderRadius:6,padding:"5px 10px",cursor:"pointer",fontSize:12,fontWeight:600}}>Sign out</button>
+      </div>
+    </nav>
+    {/* Trial banner */}
+    <div style={{background:`linear-gradient(90deg,${T},${TL})`,padding:"6px 24px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+      <span style={{fontSize:12,color:W,fontWeight:600}}>🎉 14-day free trial · {agency.plan} plan features unlocked</span>
+      <button style={{fontSize:12,color:W,background:"rgba(255,255,255,0.2)",border:"1px solid rgba(255,255,255,0.3)",borderRadius:6,padding:"3px 12px",cursor:"pointer",fontWeight:700}}>Upgrade →</button>
+    </div>
+    {/* Content */}
+    <div style={{flex:1,padding:"28px 32px",overflow:"auto"}}>
+      {view==="dashboard"&&<Dashboard agency={agency} agreements={agreements} onNew={()=>navTo("new")}/>}
+      {view==="new"&&<NewAgreement agency={agency} onSave={handleSave} onToast={showToast}/>}
+      {view==="docsign"&&<DocSign agency={agency} sentDocs={sentDocs} onSend={doc=>setSentDocs(p=>[doc,...p])} onToast={showToast} library={library}/>}
+      {view==="library"&&<DocLibrary agency={agency} library={library} setLibrary={setLibrary} onToast={showToast} onSend={()=>navTo("docsign")}/>}
+      {view==="settings"&&<Settings agency={agency} onChange={ag=>{setAgency(ag);}} onToast={showToast}/>}
+    </div>
+    {/* Footer */}
+    <div style={{padding:"10px 28px",borderTop:`1px solid ${BD}`,display:"flex",justifyContent:"space-between",background:W,fontSize:12,color:MU,flexShrink:0}}>
+      <span><strong style={{color:T}}>ImmiSign</strong> · immisign.com · Built by migration professionals, for migration professionals</span>
+      <span>© 2026 ImmiSign · v1.0 Beta</span>
+    </div>
+    {toast&&<Toast msg={toast} onClose={()=>setToast(null)}/>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
